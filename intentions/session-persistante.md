@@ -33,12 +33,15 @@ ORACLES :
    lèvent une erreur) : la page /login s'affiche, puis
    connexion avec demo@shop.test / demo1234 :
    URL = /shop et titre "Boutique" visible, aucun
-   message d'erreur.
+   message d'erreur. Puis F5 : URL = /login (la session
+   n'est pas gardée).
+   Variante : après connexion, clic sur "Déconnexion" :
+   URL = /login, aucun message d'erreur.
 
 CONTRAINTES : session dans localStorage.
 Ne jamais enregistrer le mot de passe.
-Si localStorage est inaccessible, l'application
-fonctionne sans garder la session.
+Si localStorage est inaccessible, la connexion et la
+déconnexion fonctionnent, sans garder la session.
 
 HORS PÉRIMÈTRE : expiration de session, panier,
 design, tests (pour l'agent dev uniquement : les

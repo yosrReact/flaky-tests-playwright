@@ -6,6 +6,22 @@ import { test, expect, MOCK_PRODUCTS } from "./fixtures";
 const readSession = (page: Page) =>
   page.evaluate(() => localStorage.getItem("session"));
 
+// Oracle 7 : à chaque chargement, lecture et écriture de localStorage
+// lèvent une erreur. Les produits viennent du faux backend.
+const bloquerStockage = async (page: Page) => {
+  await page.addInitScript(() => {
+    const bloque = () => {
+      throw new DOMException("Stockage bloqué", "SecurityError");
+    };
+    Storage.prototype.getItem = bloque;
+    Storage.prototype.setItem = bloque;
+    Storage.prototype.removeItem = bloque;
+  });
+  await page.route("**/dummyjson.com/products**", (route) =>
+    route.fulfill({ json: { products: MOCK_PRODUCTS } }),
+  );
+};
+
 test.describe("Session persistante", () => {
   test("oracle 1 : connecté, après F5 l'URL reste /shop et le titre Boutique est visible", async ({
     loggedInPage: page,
@@ -106,21 +122,10 @@ test.describe("Session persistante", () => {
     });
   });
 
-  test("oracle 7 : localStorage inaccessible, /login s'affiche et la connexion mène à /shop sans erreur", async ({
+  test("oracle 7 : localStorage inaccessible, /login s'affiche, la connexion mène à /shop sans erreur, puis F5 renvoie vers /login", async ({
     page,
   }) => {
-    // Appliqué à chaque chargement : lecture et écriture lèvent une erreur.
-    await page.addInitScript(() => {
-      const bloque = () => {
-        throw new DOMException("Stockage bloqué", "SecurityError");
-      };
-      Storage.prototype.getItem = bloque;
-      Storage.prototype.setItem = bloque;
-      Storage.prototype.removeItem = bloque;
-    });
-    await page.route("**/dummyjson.com/products**", (route) =>
-      route.fulfill({ json: { products: MOCK_PRODUCTS } }),
-    );
+    await bloquerStockage(page);
 
     await page.goto("/login");
     await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
@@ -134,6 +139,33 @@ test.describe("Session persistante", () => {
     // Synchronisation : attendre la fin du chargement avant de vérifier
     // l'absence d'erreur, sinon l'assertion passerait trivialement.
     await expect(page.getByRole("list", { name: "Produits" })).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    // F5 : le script d'init bloque à nouveau le stockage, la session
+    // n'a pas pu être gardée.
+    await page.reload();
+
+    await expect(page).toHaveURL("/login");
+  });
+
+  test("oracle 7 (variante déconnexion) : localStorage inaccessible, après connexion, Déconnexion mène à /login sans erreur", async ({
+    page,
+  }) => {
+    await bloquerStockage(page);
+
+    await page.goto("/login");
+    await page.getByLabel("Email").fill("demo@shop.test");
+    await page.getByLabel("Mot de passe").fill("demo1234");
+    await page.getByRole("button", { name: "Se connecter" }).click();
+    await expect(page).toHaveURL("/shop");
+    await expect(page.getByRole("heading", { name: "Boutique" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Déconnexion" }).click();
+
+    await expect(page).toHaveURL("/login");
+    // Synchronisation : attendre que la page /login soit rendue avant de
+    // vérifier l'absence d'erreur, sinon l'assertion passerait trivialement.
+    await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 });
